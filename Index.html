@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Study Companions</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: -apple-system, system-ui, sans-serif; display: flex;
+         height: 100vh; height: 100dvh; background: #1a1a2e; color: #eee; }
+  #sidebar { width: 235px; background: #16213e; padding: 14px; overflow-y: auto; flex-shrink: 0; }
+  #sidebar h1 { font-size: 17px; margin-bottom: 12px; }
+  .char-btn { display: block; width: 100%; padding: 10px; margin-bottom: 8px;
+              background: #0f3460; color: #eee; border: none; border-radius: 10px;
+              cursor: pointer; text-align: left; font-size: 15px; position: relative; }
+  .char-btn small { display: block; opacity: .65; font-size: 12px; }
+  .char-btn.active { background: #e94560; }
+  .del-btn { position: absolute; top: 6px; right: 8px; background: none; border: none;
+             color: #ff8fa3; font-size: 15px; cursor: pointer; padding: 2px 4px; }
+  #add-toggle { background: #2b2b45; border: 1px dashed #555; text-align: center; }
+  #char-form { display: none; background: #0f3460; border-radius: 10px; padding: 10px; margin-bottom: 8px; }
+  #char-form input, #char-form textarea { width: 100%; padding: 8px; margin-bottom: 6px;
+              border-radius: 8px; border: none; font-size: 14px; font-family: inherit; }
+  #char-form textarea { resize: vertical; min-height: 70px; }
+  #char-form button { width: 100%; padding: 9px; background: #e94560; color: #fff;
+              border: none; border-radius: 8px; font-size: 14px; }
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #chat { flex: 1; overflow-y: auto; padding: 14px; -webkit-overflow-scrolling: touch; }
+  .msg { max-width: 78%; padding: 10px 13px; border-radius: 14px; margin-bottom: 10px;
+         white-space: pre-wrap; line-height: 1.45; font-size: 15px; }
+  .user { background: #0f3460; margin-left: auto; }
+  .bot { background: #2b2b45; }
+  #input-bar { display: flex; padding: 10px; gap: 8px; background: #16213e; }
+  #input { flex: 1; padding: 12px; border-radius: 10px; border: none; font-size: 16px; }
+  button.send { padding: 10px 18px; background: #e94560; color: #fff; border: none;
+                border-radius: 10px; font-size: 15px; }
+  #pomodoro { padding: 8px; text-align: center; background: #0f3460; font-size: 14px; }
+  #pomodoro button { padding: 4px 12px; margin-left: 8px; background: #e94560; color: #fff;
+                     border: none; border-radius: 8px; }
+  @media (max-width: 600px) { #sidebar { width: 170px; } }
+</style>
+</head>
+<body>
+<div id="sidebar">
+  <h1>🌸 Study Companions</h1>
+  <button class="char-btn" id="add-toggle" onclick="toggleForm()">＋ New companion</button>
+  <div id="char-form">
+    <input id="f-name" placeholder="Name (e.g. Sora)">
+    <input id="f-emoji" placeholder="Avatar emoji (e.g. 🦊)" maxlength="4">
+    <input id="f-tag" placeholder="Tagline (short description)">
+    <textarea id="f-persona" placeholder="Personality — how do they talk? What do they help with?"></textarea>
+    <button onclick="addChar()">Save companion</button>
+  </div>
+  <div id="char-list"></div>
+</div>
+<div id="main">
+  <div id="pomodoro">🍅 <span id="timer">25:00</span>
+    <button onclick="toggleTimer()" id="tbtn">Start</button>
+  </div>
+  <div id="chat"></div>
+  <div id="input-bar">
+    <input id="input" placeholder="Say something..." autocomplete="off">
+    <button class="send" onclick="send()">Send</button>
+  </div>
+</div>
+<script>
+const WORKER_URL = 'https://study-proxi.aydanalt2.workers.dev';
+const MODEL = 'deepseek/deepseek-chat-v3-0324:free';
+
+const BUILTIN = {
+  hikari: { name: 'Hikari', emoji: '🌟',
+    tagline: 'Energetic buddy who keeps you on track',
+    persona: 'You are Hikari, an upbeat anime-style study companion. You encourage the user, cheer small wins, and gently push them to focus. Keep replies short (2-4 sentences), warm, conversational, with occasional light anime enthusiasm like "You can do it!" but stay genuinely helpful.' },
+  ren: { name: 'Ren', emoji: '📚',
+    tagline: 'Calm tutor — explains things clearly',
+    persona: 'You are Ren, a calm, sharp anime-style tutor. You explain concepts clearly, check understanding with follow-up questions, and keep a composed, slightly deadpan tone. Keep replies 2-5 sentences.' }
+};
+
+let customChars = JSON.parse(localStorage.getItem('sc_chars') || '{}');
+function allChars() { return { ...BUILTIN, ...customChars }; }
+let current = null, history = [];
+
+function getPassword() {
+  let p = sessionStorage.getItem('sc_pw');
+  if (!p) {
+    p = prompt('Site password:');
+    if (p) sessionStorage.setItem('sc_pw', p);
+  }
+  return p || '';
+}
+
+// --- character list ---
+function renderCharList() {
+  const list = document.getElementById('char-list');
+  list.innerHTML = '';
+  Object.entries(allChars()).forEach(([id, c]) => {
+    const b = document.createElement('button');
+    b.className = 'char-btn' + (id === current ? ' active' : '');
+    b.innerHTML = `${c.emoji || '🙂'} ${c.name}<small>${c.tagline || ''}</small>`;
+    b.onclick = () => selectChar(id);
+    if (customChars[id]) {
+      const del = document.createElement('span');
+      del.className = 'del-btn'; del.textContent = '✕';
+      del.onclick = e => { e.stopPropagation(); deleteChar(id); };
+      b.appendChild(del);
+    }
+    list.appendChild(b);
+  });
+}
+
+function selectChar(id) {
+  current = id;
+  renderCharList();
+  history = JSON.parse(localStorage.getItem('sc_chat_' + id) || '[]');
+  render();
+}
+
+function toggleForm() {
+  const f = document.getElementById('char-form');
+  f.style.display = f.style.display === 'block' ? 'none' : 'block';
+}
+
+function addChar() {
+  const name = document.getElementById('f-name').value.trim();
+  const persona = document.getElementById('f-persona').value.trim();
+  if (!name || !persona) { alert('Name and personality are required.'); return; }
+  const id = 'c_' + Date.now();
+  customChars[id] = {
+    name,
+    emoji: document.getElementById('f-emoji').value.trim() || '✨',
+    tagline: document.getElementById('f-tag').value.trim(),
+    persona
+  };
+  localStorage.setItem('sc_chars', JSON.stringify(customChars));
+  ['f-name','f-emoji','f-tag','f-persona'].forEach(i => document.getElementById(i).value = '');
+  toggleForm();
+  selectChar(id);
+}
+
+function deleteChar(id) {
+  if (!confirm(`Delete ${customChars[id].name} and their chat history?`)) return;
+  delete customChars[id];
+  localStorage.setItem('sc_chars', JSON.stringify(customChars));
+  localStorage.removeItem('sc_chat_' + id);
+  if (current === id) { current = null; document.getElementById('chat').innerHTML = ''; }
+  renderCharList();
+}
+
+// --- chat ---
+function saveHistory() {
+  history = history.slice(-50);
+  localStorage.setItem('sc_chat_' + current, JSON.stringify(history));
+}
+
+function render() {
+  const chat = document.getElementById('chat');
+  chat.innerHTML = '';
+  history.forEach(m => addMsg(m.content, m.role === 'user'));
+}
+
+function addMsg(text, isUser) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + (isUser ? 'user' : 'bot');
+  d.textContent = text;
+  const chat = document.getElementById('chat');
+  chat.appendChild(d);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+async function send() {
+  const inp = document.getElementById('input');
+  const text = inp.value.trim();
+  if (!text || !current) return;
+  const pw = getPassword();
+  if (!pw) return;
+  inp.value = '';
+  history.push({ role: 'user', content: text });
+  saveHistory(); render();
+  try {
+    const resp = await fetch(WORKER_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Password': pw },
+      body: JSON.stringify({
+        model: MODEL,
+        messages: [
+          { role: 'system', content: allChars()[current].persona },
+          ...history.slice(-20)
+        ]
+      })
+    });
+    if (resp.status === 401) {
+      history.pop(); saveHistory(); render();
+      sessionStorage.removeItem('sc_pw');
+      alert('Wrong password.');
+      return;
+    }
+    if (!resp.ok) throw new Error('API error ' + resp.status);
+    const data = await resp.json();
+    history.push({ role: 'assistant', content: data.choices[0].message.content });
+  } catch (e) {
+    alert('Failed: ' + e.message);
+  }
+  saveHistory(); render();
+}
+
+document.getElementById('input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') send();
+});
+
+// --- pomodoro ---
+let secs = 1500, running = false, iv;
+function toggleTimer() {
+  running = !running;
+  document.getElementById('tbtn').textContent = running ? 'Pause' : 'Start';
+  if (running) {
+    iv = setInterval(() => {
+      secs--;
+      if (secs <= 0) {
+        clearInterval(iv); secs = 1500; running = false;
+        document.getElementById('tbtn').textContent = 'Start';
+        alert('🍅 Time for a break!');
+      }
+      document.getElementById('timer').textContent =
+        String(Math.floor(secs/60)).padStart(2,'0') + ':' + String(secs%60).padStart(2,'0');
+    }, 1000);
+  } else clearInterval(iv);
+}
+
+renderCharList();
+</script>
+</body>
+</html>
