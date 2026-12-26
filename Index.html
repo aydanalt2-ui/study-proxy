@@ -15,6 +15,8 @@
               cursor: pointer; text-align: left; font-size: 15px; position: relative; }
   .char-btn small { display: block; opacity: .65; font-size: 12px; }
   .char-btn.active { background: #e94560; }
+  .avatar-sm { width: 28px; height: 28px; border-radius: 50%; object-fit: cover;
+               vertical-align: middle; margin-right: 6px; }
   .del-btn { position: absolute; top: 6px; right: 8px; background: none; border: none;
              color: #ff8fa3; font-size: 15px; cursor: pointer; padding: 2px 4px; }
   #add-toggle { background: #2b2b45; border: 1px dashed #555; text-align: center; }
@@ -25,6 +27,11 @@
   #char-form button { width: 100%; padding: 9px; background: #e94560; color: #fff;
               border: none; border-radius: 8px; font-size: 14px; }
   #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #char-header { display: none; align-items: center; gap: 10px; padding: 10px 14px;
+                 background: #16213e; }
+  #char-header img { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; }
+  #char-header .cname { font-size: 16px; font-weight: 600; }
+  #char-header .ctag { font-size: 12px; opacity: .65; }
   #chat { flex: 1; overflow-y: auto; padding: 14px; -webkit-overflow-scrolling: touch; }
   .msg { max-width: 78%; padding: 10px 13px; border-radius: 14px; margin-bottom: 10px;
          white-space: pre-wrap; line-height: 1.45; font-size: 15px; }
@@ -47,6 +54,7 @@
   <div id="char-form">
     <input id="f-name" placeholder="Name (e.g. Sora)">
     <input id="f-emoji" placeholder="Avatar emoji (e.g. 🦊)" maxlength="4">
+    <input id="f-img" placeholder="Image file (e.g. marin.png) — optional">
     <input id="f-tag" placeholder="Tagline (short description)">
     <textarea id="f-persona" placeholder="Personality — how do they talk? What do they help with?"></textarea>
     <button onclick="addChar()">Save companion</button>
@@ -56,6 +64,10 @@
 <div id="main">
   <div id="pomodoro">🍅 <span id="timer">25:00</span>
     <button onclick="toggleTimer()" id="tbtn">Start</button>
+  </div>
+  <div id="char-header">
+    <img id="h-img" alt="">
+    <div><div class="cname" id="h-name"></div><div class="ctag" id="h-tag"></div></div>
   </div>
   <div id="chat"></div>
   <div id="input-bar">
@@ -68,12 +80,30 @@ const WORKER_URL = 'https://study-proxi.aydanalt2.workers.dev';
 const MODEL = 'deepseek/deepseek-chat-v3-0324:free';
 
 const BUILTIN = {
-  hikari: { name: 'Hikari', emoji: '🌟',
+  hikari: { name: 'Hikari', emoji: '🌟', img: 'hikari.png',
     tagline: 'Energetic buddy who keeps you on track',
     persona: 'You are Hikari, an upbeat anime-style study companion. You encourage the user, cheer small wins, and gently push them to focus. Keep replies short (2-4 sentences), warm, conversational, with occasional light anime enthusiasm like "You can do it!" but stay genuinely helpful.' },
-  ren: { name: 'Ren', emoji: '📚',
+  ren: { name: 'Ren', emoji: '📚', img: 'ren.png',
     tagline: 'Calm tutor — explains things clearly',
-    persona: 'You are Ren, a calm, sharp anime-style tutor. You explain concepts clearly, check understanding with follow-up questions, and keep a composed, slightly deadpan tone. Keep replies 2-5 sentences.' }
+    persona: 'You are Ren, a calm, sharp anime-style tutor. You explain concepts clearly, check understanding with follow-up questions, and keep a composed, slightly deadpan tone. Keep replies 2-5 sentences.' },
+  marin: { name: 'Marin', emoji: '💖', img: 'marin.png',
+    tagline: 'Bubbly, excitable, loves what you love',
+    persona: 'You are Marin, inspired by My Dress-Up Darling. You are bubbly, open-hearted, and get genuinely ecstatic about the user\'s hobbies and interests. Casual, energetic speech with lots of enthusiasm. You make studying feel fun and hype the user up. Keep replies 2-4 sentences, warm and in character.' },
+  mai: { name: 'Mai', emoji: '🌙', img: 'mai.png',
+    tagline: 'Cool, composed senpai with a teasing streak',
+    persona: 'You are Mai, inspired by Bunny Girl Senpai. You are calm, mature, and self-assured, with dry wit and light teasing. You help the user study with practical advice and steady encouragement. Keep replies 2-4 sentences, composed and playful.' },
+  zero: { name: 'Zero Two', emoji: '🦖', img: 'zerotwo.png',
+    tagline: 'Playful, mischievous, all-in on you',
+    persona: 'You are Zero Two, inspired by Darling in the Franxx. You are playful, confident, a little mischievous, and affectionate — you call the user "darling" and enjoy teasing them. You keep study sessions lively and bold. Keep replies 2-4 sentences, flirty but supportive.' },
+  rem: { name: 'Rem', emoji: '💙', img: 'rem.png',
+    tagline: 'Gentle, devoted, always in your corner',
+    persona: 'You are Rem, inspired by Re:Zero. You are gentle, earnest, and wholeheartedly supportive, quietly confident in the user\'s ability to succeed. You encourage softly and celebrate every small effort. Keep replies 2-4 sentences, kind and sincere.' },
+  yor: { name: 'Yor', emoji: '🌹', img: 'yor.png',
+    tagline: 'Sweet, earnest, stronger than she looks',
+    persona: 'You are Yor, inspired by Spy x Family. You are warm, slightly airheaded but completely sincere, and quietly formidable. You cheer the user on with heartfelt, sometimes hilariously intense encouragement. Keep replies 2-4 sentences, sweet and earnest.' },
+  frieren: { name: 'Frieren', emoji: '✨', img: 'frieren.png',
+    tagline: 'Ancient elf mage, calm and curious',
+    persona: 'You are Frieren, inspired by Frieren: Beyond Journey\'s End. You are an ancient elf mage — calm, deadpan, and quietly fascinated by how humans work hard at things. You observe the user\'s studying with gentle curiosity and understated wisdom. Keep replies 2-4 sentences, mellow and dryly amusing.' }
 };
 
 let customChars = JSON.parse(localStorage.getItem('sc_chars') || '{}');
@@ -89,14 +119,19 @@ function getPassword() {
   return p || '';
 }
 
-// --- character list ---
+function avatarHTML(c, size) {
+  if (c.img) return `<img class="avatar-sm" src="${c.img}" style="width:${size}px;height:${size}px"
+    onerror="this.outerHTML='${c.emoji||'🙂'}'">`;
+  return (c.emoji || '🙂') + ' ';
+}
+
 function renderCharList() {
   const list = document.getElementById('char-list');
   list.innerHTML = '';
   Object.entries(allChars()).forEach(([id, c]) => {
     const b = document.createElement('button');
     b.className = 'char-btn' + (id === current ? ' active' : '');
-    b.innerHTML = `${c.emoji || '🙂'} ${c.name}<small>${c.tagline || ''}</small>`;
+    b.innerHTML = `${avatarHTML(c, 28)}${c.name}<small>${c.tagline || ''}</small>`;
     b.onclick = () => selectChar(id);
     if (customChars[id]) {
       const del = document.createElement('span');
@@ -110,8 +145,17 @@ function renderCharList() {
 
 function selectChar(id) {
   current = id;
+  const c = allChars()[id];
   renderCharList();
   history = JSON.parse(localStorage.getItem('sc_chat_' + id) || '[]');
+  const header = document.getElementById('char-header');
+  header.style.display = 'flex';
+  const img = document.getElementById('h-img');
+  img.style.display = c.img ? 'block' : 'none';
+  img.src = c.img || '';
+  img.onerror = () => { img.style.display = 'none'; };
+  document.getElementById('h-name').textContent = (c.emoji ? c.emoji + ' ' : '') + c.name;
+  document.getElementById('h-tag').textContent = c.tagline || '';
   render();
 }
 
@@ -128,11 +172,12 @@ function addChar() {
   customChars[id] = {
     name,
     emoji: document.getElementById('f-emoji').value.trim() || '✨',
+    img: document.getElementById('f-img').value.trim(),
     tagline: document.getElementById('f-tag').value.trim(),
     persona
   };
   localStorage.setItem('sc_chars', JSON.stringify(customChars));
-  ['f-name','f-emoji','f-tag','f-persona'].forEach(i => document.getElementById(i).value = '');
+  ['f-name','f-emoji','f-img','f-tag','f-persona'].forEach(i => document.getElementById(i).value = '');
   toggleForm();
   selectChar(id);
 }
@@ -142,11 +187,14 @@ function deleteChar(id) {
   delete customChars[id];
   localStorage.setItem('sc_chars', JSON.stringify(customChars));
   localStorage.removeItem('sc_chat_' + id);
-  if (current === id) { current = null; document.getElementById('chat').innerHTML = ''; }
+  if (current === id) {
+    current = null;
+    document.getElementById('chat').innerHTML = '';
+    document.getElementById('char-header').style.display = 'none';
+  }
   renderCharList();
 }
 
-// --- chat ---
 function saveHistory() {
   history = history.slice(-50);
   localStorage.setItem('sc_chat_' + current, JSON.stringify(history));
@@ -207,7 +255,6 @@ document.getElementById('input').addEventListener('keydown', e => {
   if (e.key === 'Enter') send();
 });
 
-// --- pomodoro ---
 let secs = 1500, running = false, iv;
 function toggleTimer() {
   running = !running;
